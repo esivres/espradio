@@ -163,16 +163,24 @@ func (c *tlsConn) Write(b []byte) (int, error) {
 	return n, c.result(err)
 }
 
-// result releases the connection when err is not nil or io.EOF. A failed
-// connection cannot be used again, and net/http does not always close it.
+// result releases the connection on fatal errors. Read/write timeouts are
+// expected during normal operation and must not close an otherwise healthy session.
 func (c *tlsConn) result(err error) error {
-	if err != nil && err != io.EOF {
+	if shouldCloseTLS(err) {
 		if debug {
 			println("TLS failed:", err.Error())
 		}
 		c.Close()
 	}
 	return err
+}
+
+func shouldCloseTLS(err error) bool {
+	if err == nil || err == io.EOF {
+		return false
+	}
+	var netErr net.Error
+	return !errors.As(err, &netErr) || !netErr.Timeout()
 }
 
 func (c *tlsConn) Close() error {
