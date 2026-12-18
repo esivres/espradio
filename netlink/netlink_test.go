@@ -22,6 +22,21 @@ func TestNetConnectMissingSSID(t *testing.T) {
 	}
 }
 
+func TestDHCPTimeout(t *testing.T) {
+	var e Esplink
+	if got := e.dhcpTimeout(); got != 10*time.Second {
+		t.Errorf("zero DHCPTimeout = %v, want 10s default", got)
+	}
+	e.DHCPTimeout = 30 * time.Second
+	if got := e.dhcpTimeout(); got != 30*time.Second {
+		t.Errorf("configured DHCPTimeout = %v, want 30s", got)
+	}
+	e.DHCPTimeout = -time.Second
+	if got := e.dhcpTimeout(); got != 10*time.Second {
+		t.Errorf("negative DHCPTimeout = %v, want 10s default", got)
+	}
+}
+
 func TestGetHostByNameEmpty(t *testing.T) {
 	var e Esplink
 	_, err := e.GetHostByName("")

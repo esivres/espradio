@@ -22,7 +22,7 @@ const defaultHostname = "tinygo-espradio"
 
 const pollTime = 5 * time.Millisecond
 
-const dhcpTimeout = 10 * time.Second
+const defaultDHCPTimeout = 10 * time.Second
 
 var pollBackoff = lneto.BackoffStrategy(func(_ uint) time.Duration {
 	return pollTime
@@ -55,6 +55,9 @@ type Esplink struct {
 
 	// TLSHandshakeTimeout bounds the TLS handshake. Zero means no timeout.
 	TLSHandshakeTimeout time.Duration
+
+	// DHCPTimeout bounds DHCP address acquisition. Zero uses a 10-second default.
+	DHCPTimeout time.Duration
 
 	tls tlsDialer
 }
@@ -109,6 +112,14 @@ func (n *Esplink) NetConnect(params *nl.ConnectParams) error {
 		SSID:     params.Ssid,
 		Password: params.Passphrase,
 	})
+	if err == nil && debug {
+		rssi, rssiErr := espradio.RSSI()
+		if rssiErr != nil {
+			println("[DEBUG-rssi-dhcp] RSSI unavailable:", rssiErr.Error())
+		} else {
+			println("[DEBUG-rssi-dhcp] RSSI dBm:", rssi)
+		}
+	}
 	if err != nil {
 		if debug {
 			println("connect failed:", err)
@@ -198,8 +209,15 @@ func (n *Esplink) startStack(nd *espradio.NetDev, cfg xnet.StackConfig, pool xne
 	return nil
 }
 
+func (n *Esplink) dhcpTimeout() time.Duration {
+	if n.DHCPTimeout > 0 {
+		return n.DHCPTimeout
+	}
+	return defaultDHCPTimeout
+}
+
 func (n *Esplink) setupDHCP() error {
-	ctx, cancel := context.WithTimeout(context.Background(), dhcpTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), n.dhcpTimeout())
 	defer cancel()
 	_, _, _, err := n.ns.EnableDHCP(ctx, true, netip.Addr{})
 	if err != nil {
